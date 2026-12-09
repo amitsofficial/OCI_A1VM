@@ -482,7 +482,7 @@ def sniper(settings: Settings, compute, identity, vcn_client, ads, subnet, image
                     category = classify(exc)
                     label = size_label(settings.shape, size)
                     if category == "rate":
-                        log(f"#{round_no} {label}: 429 TooManyRequests; backing off.")
+                        log(f"#{round_no} {label}: 429 TooManyRequests; waiting 120 seconds before retry.")
                         rate_limited = True
                         break
                     if category == "capacity":
@@ -510,7 +510,7 @@ def sniper(settings: Settings, compute, identity, vcn_client, ads, subnet, image
             if rate_limited:
                 break
         if time.monotonic() < deadline:
-            delay = settings.retry_interval * (3 if rate_limited else 1)
+            delay = 120 if rate_limited else settings.retry_interval
             time.sleep(min(delay, max(0, deadline - time.monotonic())))
     log("No capacity this run. The next scheduled run will keep trying.")
     write_summary("## 🔵✓ Waiting for Oracle capacity\n\nNo VM was created in this run. The next scheduled run will retry.")
