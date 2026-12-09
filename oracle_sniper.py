@@ -570,6 +570,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             existing = find_instance(compute, settings.compartment_ocid, settings.display_name)
             if existing:
                 log("An active instance with DISPLAY_NAME already exists; nothing needs doing.")
+                write_summary("## 🟢✓ VM already exists\n\nThe requested instance is already present. Automatic retries are stopped.")
                 disable_workflow()
                 return 0
             subnet = find_subnet(vcn_client, settings.compartment_ocid, settings.subnet_ocid)
