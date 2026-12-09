@@ -1,0 +1,79 @@
+name: OCI_A1VM
+
+on:
+  schedule:
+    # GitHub Actions cron schedules are evaluated in UTC.
+    - cron: "*/12 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Choose run, check, or test-email"
+        required: true
+        type: choice
+        options:
+          - run
+          - check
+          - test-email
+        default: run
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: OCI_A1VM
+  cancel-in-progress: false
+
+jobs:
+  snipe:
+    runs-on: ubuntu-latest
+    # 35 minutes exceeds RUN_MINUTES (25); remaining headroom covers waiting
+    # up to 180 seconds for RUNNING, 60 seconds for a public IP, and email delivery.
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: OCI_A1VM
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          OCI_PRIVATE_KEY_FILE: ${{ secrets.OCI_PRIVATE_KEY_FILE }}
+          OCI_KEY_PASSPHRASE: ${{ secrets.OCI_KEY_PASSPHRASE }}
+          SSH_PUBLIC_KEY: ${{ secrets.SSH_PUBLIC_KEY }}
+          SSH_PUBLIC_KEY_FILE: ${{ secrets.SSH_PUBLIC_KEY_FILE }}
+          OCI_COMPARTMENT_OCID: ${{ secrets.OCI_COMPARTMENT_OCID }}
+          OCI_SUBNET_OCID: ${{ secrets.OCI_SUBNET_OCID }}
+          OCI_IMAGE_OCID: ${{ secrets.OCI_IMAGE_OCID }}
+          OCI_AVAILABILITY_DOMAIN: ${{ secrets.OCI_AVAILABILITY_DOMAIN }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          OCI_REGION: ${{ vars.OCI_REGION || 'ap-mumbai-1' }}
+          SHAPE: ${{ vars.SHAPE || 'VM.Standard.A1.Flex' }}
+          SHAPE_CONFIGS: ${{ vars.SHAPE_CONFIGS || '2:12,1:6' }}
+          BOOT_VOLUME_GB: ${{ vars.BOOT_VOLUME_GB || '100' }}
+          DISPLAY_NAME: ${{ vars.DISPLAY_NAME || 'free-arm-server' }}
+          RUN_MINUTES: ${{ vars.RUN_MINUTES || '25' }}
+          RETRY_INTERVAL_SECONDS: ${{ vars.RETRY_INTERVAL_SECONDS || '60' }}
+          SMTP_HOST: ${{ vars.SMTP_HOST || 'smtp.gmail.com' }}
+          SMTP_PORT: ${{ vars.SMTP_PORT || '587' }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_ACTIONS: "true"
+          OCI_REGION_FOR_SDK: ${{ vars.OCI_REGION || 'ap-mumbai-1' }}
+        run: |
+          MODE="${{ github.event.inputs.mode || 'run' }}"
+          if [ "$MODE" = "check" ]; then
+            python oracle_sniper.py --check
+          elif [ "$MODE" = "test-email" ]; then
+            python oracle_sniper.py --test-email
+          else
+            python oracle_sniper.py
+          fi
