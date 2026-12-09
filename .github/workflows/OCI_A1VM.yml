@@ -1,9 +1,6 @@
 name: OCI_A1VM
 
 on:
-  schedule:
-    # GitHub Actions cron schedules are evaluated in UTC.
-    - cron: "*/12 * * * *"
   workflow_dispatch:
     inputs:
       mode:
