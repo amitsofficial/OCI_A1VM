@@ -1,6 +1,8 @@
 name: OCI_A1VM
 
 on:
+  schedule:
+    - cron: "*/14 * * * *"
   workflow_dispatch:
     inputs:
       mode:
