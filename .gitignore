@@ -1,0 +1,7 @@
+.env
+oci_ssh
+*.pem
+__pycache__/
+.pytest_cache/
+.venv/
+venv/
