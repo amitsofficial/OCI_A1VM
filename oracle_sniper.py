@@ -94,6 +94,17 @@ def log(message: object) -> None:
         print(redact(line), flush=True)
 
 
+def write_summary(message: str) -> None:
+    """Append a concise status indicator to the GitHub Actions run summary."""
+    summary_path = os.getenv("GITHUB_STEP_SUMMARY", "")
+    if summary_path:
+        try:
+            with open(summary_path, "a", encoding="utf-8") as summary:
+                summary.write(message.rstrip() + "\n")
+        except OSError:
+            log("Could not write the GitHub Actions run summary.")
+
+
 def normalize_pem(value: str) -> str:
     """Convert escaped newline sequences in a PEM value into real newlines."""
     return value.replace("\\n", "\n").strip()
@@ -424,6 +435,7 @@ def sniper(settings: Settings, compute, identity, vcn_client, ads, subnet, image
     existing = find_instance(compute, settings.compartment_ocid, settings.display_name)
     if existing:
         log("An active instance with DISPLAY_NAME already exists; nothing needs doing.")
+        write_summary("## 🟢✓ VM already exists\n\nThe requested instance is already present. Automatic retries are stopped.")
         disable_workflow()
         return 0
     if settings.run_minutes >= 12:
@@ -463,6 +475,7 @@ def sniper(settings: Settings, compute, identity, vcn_client, ads, subnet, image
                     response = compute.launch_instance(details)
                     instance = response.data
                     result = LaunchResult(instance, size, image.display_name)
+                    write_summary(f"## 🟢✓ VM CREATED\n\n- **Name:** {settings.display_name}\n- **Region:** {settings.region}\n- **Size:** {size_label(settings.shape, size)}\n- **Lifecycle state:** {instance.lifecycle_state}\n\nAutomatic retries are stopped after successful creation.")
                     disable_workflow()
                     return 0 if notify(settings, instance, size, image.display_name, subnet, compute, vcn_client) else 1
                 except ServiceError as exc:
@@ -500,6 +513,7 @@ def sniper(settings: Settings, compute, identity, vcn_client, ads, subnet, image
             delay = settings.retry_interval * (3 if rate_limited else 1)
             time.sleep(min(delay, max(0, deadline - time.monotonic())))
     log("No capacity this run. The next scheduled run will keep trying.")
+    write_summary("## 🔵✓ Waiting for Oracle capacity\n\nNo VM was created in this run. The next scheduled run will retry.")
     return 0
 
 
