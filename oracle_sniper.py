@@ -364,6 +364,20 @@ def send_email(settings: Settings, subject: str, body: str) -> None:
             server.send_message(message)
 
 
+def send_status_email(settings: Settings, subject: str, body: str) -> bool:
+    """Send a status notification when SMTP is configured; never fail the deployment."""
+    if not (settings.smtp_user and settings.smtp_pass and settings.email_to):
+        log("SMTP is not fully configured; status email was not sent.")
+        return False
+    try:
+        send_email(settings, subject, body)
+        log("Status notification email sent.")
+        return True
+    except Exception as exc:
+        log(f"Status email attempt failed: {type(exc).__name__}.")
+        return False
+
+
 def notify(settings: Settings, instance, size: Optional[Tuple[int, int]], image_name: str,
            subnet, compute, vcn_client) -> bool:
     """Wait for RUNNING, discover public IP and email the connection details."""
@@ -436,6 +450,11 @@ def sniper(settings: Settings, compute, identity, vcn_client, ads, subnet, image
     if existing:
         log("An active instance with DISPLAY_NAME already exists; nothing needs doing.")
         write_summary("## 🟢✓ VM already exists\n\nThe requested instance is already present. Automatic retries are stopped.")
+        send_status_email(
+            settings,
+            f"OCI_A1VM: VM already exists - {settings.display_name}",
+            f"An active instance with the requested name already exists.\nName: {settings.display_name}\nRegion: {settings.region}\nInstance OCID: {existing.id}\nLifecycle state: {existing.lifecycle_state}\nNo new VM was created.",
+        )
         disable_workflow()
         return 0
     if settings.run_minutes >= 12:
@@ -514,6 +533,11 @@ def sniper(settings: Settings, compute, identity, vcn_client, ads, subnet, image
             time.sleep(min(delay, max(0, deadline - time.monotonic())))
     log("No capacity this run. The next scheduled run will keep trying.")
     write_summary("## 🔵✓ Waiting for Oracle capacity\n\nNo VM was created in this run. The next scheduled run will retry.")
+    send_status_email(
+        settings,
+        f"OCI_A1VM: Waiting for Oracle capacity - {settings.display_name}",
+        f"Oracle Cloud did not have capacity during this run.\nName: {settings.display_name}\nRegion: {settings.region}\nShape: {settings.shape}\nRequested sizes: {', '.join(size_label(settings.shape, size) for size in sizes)}\nThe next scheduled run will retry.",
+    )
     return 0
 
 
@@ -571,6 +595,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if existing:
                 log("An active instance with DISPLAY_NAME already exists; nothing needs doing.")
                 write_summary("## 🟢✓ VM already exists\n\nThe requested instance is already present. Automatic retries are stopped.")
+                send_status_email(
+                    settings,
+                    f"OCI_A1VM: VM already exists - {settings.display_name}",
+                    f"An active instance with the requested name already exists.\nName: {settings.display_name}\nRegion: {settings.region}\nInstance OCID: {existing.id}\nLifecycle state: {existing.lifecycle_state}\nNo new VM was created.",
+                )
                 disable_workflow()
                 return 0
             subnet = find_subnet(vcn_client, settings.compartment_ocid, settings.subnet_ocid)
