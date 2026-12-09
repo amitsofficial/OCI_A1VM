@@ -256,14 +256,15 @@ def _oci_config(settings: Settings, key_path: str) -> Dict[str, str]:
     }
 
 
-def _all(paged_result):
-    return oci.pagination.list_call_get_all_results(paged_result).data
+def _all(list_func, *args, **kwargs):
+    """Fetch every page from an OCI list operation."""
+    return oci.pagination.list_call_get_all_results(list_func, *args, **kwargs).data
 
 
 def find_instance(compute, compartment: str, display_name: str):
     """Find an instance by display name; return None on lookup errors."""
     try:
-        instances = _all(compute.list_instances(compartment))
+        instances = _all(compute.list_instances, compartment)
         for instance in instances:
             if instance.display_name == display_name and instance.lifecycle_state not in ("TERMINATED", "TERMINATING"):
                 return instance
@@ -280,8 +281,8 @@ def find_subnet(vcn_client, compartment: str, subnet_ocid: str):
             raise FatalError("Configured subnet is not AVAILABLE.")
         return subnet
     candidates = []
-    for vcn in _all(vcn_client.list_vcns(compartment)):
-        for subnet in _all(vcn_client.list_subnets(compartment, vcn_id=vcn.id)):
+    for vcn in _all(vcn_client.list_vcns, compartment):
+        for subnet in _all(vcn_client.list_subnets, compartment, vcn_id=vcn.id):
             if (subnet.lifecycle_state == "AVAILABLE"
                     and not subnet.prohibit_public_ip_on_vnic):
                 candidates.append(subnet)
@@ -296,8 +297,8 @@ def find_image(compute, compartment: str, shape: str, image_ocid: str):
     if image_ocid:
         return compute.get_image(image_ocid).data
     arm = ".A1." in shape or ".A2." in shape
-    images = _all(compute.list_images(compartment, operating_system="Canonical Ubuntu",
-                                     operating_system_version="24.04"))
+    images = _all(compute.list_images, compartment, operating_system="Canonical Ubuntu",
+         operating_system_version="24.04")
     suitable = []
     for image in images:
         name = (image.display_name or "")
@@ -368,7 +369,7 @@ def notify(settings: Settings, instance, size: Optional[Tuple[int, int]], image_
     ip_deadline = time.monotonic() + 60
     while time.monotonic() < ip_deadline and not public_ip:
         try:
-            attachments = _all(compute.list_vnic_attachments(settings.compartment_ocid, instance_id=current.id))
+            attachments = _all(compute.list_vnic_attachments, settings.compartment_ocid, instance_id=current.id)
             for attachment in attachments:
                 vnic = vcn_client.get_vnic(attachment.vnic_id).data
                 if vnic.public_ip:
@@ -545,7 +546,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             identity = oci.identity.IdentityClient(config)
             compute = oci.core.ComputeClient(config)
             vcn_client = oci.core.VirtualNetworkClient(config)
-            ads = _all(identity.list_availability_domains(settings.tenancy_ocid))
+            ads = _all(identity.list_availability_domains, settings.tenancy_ocid)
             if settings.availability_domain:
                 ads = [ad for ad in ads if ad.name == settings.availability_domain]
                 if not ads:
