@@ -10,6 +10,7 @@ import smtplib
 import ssl
 import tempfile
 import time
+import traceback
 from dataclasses import dataclass
 from email.message import EmailMessage
 from pathlib import Path
@@ -571,7 +572,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         log(f"Fatal Oracle error: status={getattr(exc, 'status', 'unknown')} code={getattr(exc, 'code', 'unknown')}.")
         return 1
     except Exception as exc:
-        log(f"Unexpected error: {type(exc).__name__}.")
+        log(f"Unexpected error: {type(exc).__name__}: {exc}")
+        for trace_line in traceback.format_exc().splitlines():
+            log(trace_line)
         return 1
 
 
